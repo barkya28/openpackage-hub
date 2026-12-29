@@ -1,0 +1,1 @@
+"""OpenPackage Hub application."""
