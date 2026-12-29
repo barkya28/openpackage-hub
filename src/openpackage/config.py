@@ -2,6 +2,7 @@
 
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +19,16 @@ class Settings(BaseSettings):
     s3_secret_key: str = "minioadmin"
     jwt_issuer: str = "openpackage-hub"
     jwt_access_ttl_seconds: int = 900
+    jwt_secret_key: str = "development-only-change-this-secret-before-deploying"
+
+    @model_validator(mode="after")
+    def validate_production_secret(self) -> "Settings":
+        if (
+            self.app_env == "production"
+            and self.jwt_secret_key == "development-only-change-this-secret-before-deploying"
+        ):
+            raise ValueError("JWT_SECRET_KEY must be set to a private random value in production")
+        return self
 
 
 @lru_cache

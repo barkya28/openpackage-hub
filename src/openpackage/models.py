@@ -35,7 +35,7 @@ class TimestampMixin:
 class User(Base, TimestampMixin):
     __tablename__ = "users"
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     roles: Mapped[list["Role"]] = relationship(secondary="user_roles", back_populates="users")
@@ -50,8 +50,12 @@ class Role(Base):
 
 class UserRole(Base):
     __tablename__ = "user_roles"
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
-    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    role_id: Mapped[int] = mapped_column(
+        ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class PersonalAccessToken(Base, TimestampMixin):
@@ -62,6 +66,17 @@ class PersonalAccessToken(Base, TimestampMixin):
     token_digest: Mapped[str] = mapped_column(String(128), unique=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+    __table_args__ = (Index("ix_refresh_tokens_user_expires", "user_id", "expires_at"),)
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    token_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Developer(Base, TimestampMixin):
@@ -76,7 +91,9 @@ class Package(Base, TimestampMixin):
     __tablename__ = "packages"
     __table_args__ = (Index("ix_packages_visibility_created", "is_archived", "created_at"),)
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    developer_id: Mapped[UUID] = mapped_column(ForeignKey("developers.id", ondelete="RESTRICT"), index=True)
+    developer_id: Mapped[UUID] = mapped_column(
+        ForeignKey("developers.id", ondelete="RESTRICT"), index=True
+    )
     name: Mapped[str] = mapped_column(String(120))
     slug: Mapped[str] = mapped_column(String(140), unique=True)
     description: Mapped[str] = mapped_column(Text, default="")
@@ -96,8 +113,12 @@ class Category(Base, TimestampMixin):
 
 class PackageCategory(Base):
     __tablename__ = "package_categories"
-    package_id: Mapped[UUID] = mapped_column(ForeignKey("packages.id", ondelete="CASCADE"), primary_key=True)
-    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"), primary_key=True)
+    package_id: Mapped[UUID] = mapped_column(
+        ForeignKey("packages.id", ondelete="CASCADE"), primary_key=True
+    )
+    category_id: Mapped[int] = mapped_column(
+        ForeignKey("categories.id", ondelete="CASCADE"), primary_key=True
+    )
 
 
 class Release(Base, TimestampMixin):
@@ -105,7 +126,10 @@ class Release(Base, TimestampMixin):
     __table_args__ = (
         UniqueConstraint("package_id", "version", name="uq_releases_package_version"),
         CheckConstraint("channel IN ('stable', 'beta', 'edge')", name="ck_releases_channel"),
-        CheckConstraint("status IN ('draft', 'quarantined', 'published', 'deprecated', 'withdrawn')", name="ck_releases_status"),
+        CheckConstraint(
+            "status IN ('draft', 'quarantined', 'published', 'deprecated', 'withdrawn')",
+            name="ck_releases_status",
+        ),
         Index("ix_releases_package_published", "package_id", "published_at"),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -123,7 +147,10 @@ class Artifact(Base, TimestampMixin):
     __tablename__ = "artifacts"
     __table_args__ = (
         CheckConstraint("size_bytes >= 0", name="ck_artifacts_size_nonnegative"),
-        CheckConstraint("moderation_state IN ('quarantined', 'approved', 'rejected')", name="ck_artifacts_moderation_state"),
+        CheckConstraint(
+            "moderation_state IN ('quarantined', 'approved', 'rejected')",
+            name="ck_artifacts_moderation_state",
+        ),
         Index("ix_artifacts_release_state", "release_id", "moderation_state"),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -139,7 +166,9 @@ class Artifact(Base, TimestampMixin):
 
 class ReleaseDependency(Base):
     __tablename__ = "release_dependencies"
-    __table_args__ = (UniqueConstraint("release_id", "package_name", name="uq_release_dependency_name"),)
+    __table_args__ = (
+        UniqueConstraint("release_id", "package_name", name="uq_release_dependency_name"),
+    )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     release_id: Mapped[UUID] = mapped_column(ForeignKey("releases.id", ondelete="CASCADE"))
     package_name: Mapped[str] = mapped_column(String(120))
